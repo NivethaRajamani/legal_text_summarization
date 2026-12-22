@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Precis: legal document summariser</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="bar">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="6" fill="currentColor"/><path d="M10 11h12M10 16h12M10 21h7" stroke="var(--bg)" stroke-width="2.2" stroke-linecap="round"/><path d="M19.5 21.2l1.9 1.9 3.6-4" stroke="var(--ok)" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="brand-name">Precis</span>
+      <span class="brand-sub">Legal document summariser</span>
+    </div>
+    <div class="bar-right">
+      <span id="model-pill" class="pill" title="Model status">Connecting to model&hellip;</span>
+      <button id="theme-toggle" class="ghost" type="button" aria-label="Switch colour theme">Dark mode</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button id="tab-summary" class="tab" role="tab" aria-selected="true" aria-controls="panel-summary" type="button">Summarise</button>
+    <button id="tab-inspect" class="tab" role="tab" aria-selected="false" aria-controls="panel-inspect" type="button">Pipeline inspector</button>
+  </nav>
+
+  <main id="main">
+    <!-- ================= SUMMARISE ================= -->
+    <section id="panel-summary" role="tabpanel" aria-labelledby="tab-summary">
+      <div class="workspace">
+
+        <div class="pane" aria-labelledby="h-doc">
+          <div class="pane-head">
+            <h2 id="h-doc">Document</h2>
+            <div class="tools">
+              <button id="btn-sample" class="ghost" type="button">Use sample contract</button>
+              <button id="btn-upload" class="ghost" type="button">Upload .txt</button>
+              <input id="file" type="file" accept=".txt,text/plain" hidden>
+              <button id="btn-clear" class="ghost" type="button">Clear</button>
+            </div>
+          </div>
+
+          <div class="paper">
+            <textarea id="source" class="doc" spellcheck="false" aria-label="Legal document text" placeholder="Paste a contract, policy or regulatory notice here."></textarea>
+            <div id="source-view" class="doc source-view" hidden tabindex="0" aria-label="Source with highlighted matches"></div>
+          </div>
+          <div class="pane-foot">
+            <span id="src-count" class="muted">0 words</span>
+            <span id="view-note" class="muted" hidden></span>
+            <button id="btn-back-edit" class="link" type="button" hidden>Back to editing</button>
+          </div>
+
+          <fieldset class="settings">
+            <legend>Options</legend>
+
+            <div class="field">
+              <span class="field-label" id="lbl-long">Documents over 1,024 tokens</span>
+              <div class="seg" role="radiogroup" aria-labelledby="lbl-long">
+                <label><input type="radio" name="long_mode" value="truncate" checked><span>Summarise the start</span></label>
+                <label><input type="radio" name="long_mode" value="chunk"><span>Whole document</span></label>
+              </div>
+              <p class="hint" id="long-hint">Fastest and scored best in testing, but clauses past the first 1,024 tokens are not covered.</p>
+            </div>
+
+            <div class="field row">
+              <div>
+                <span class="field-label" id="lbl-guard">Faithfulness guard</span>
+                <p class="hint">Removes any summary sentence with a number that is not in the source.</p>
+              </div>
+              <label class="switch"><input id="guard" type="checkbox" role="switch" checked aria-labelledby="lbl-guard"><span class="track"></span></label>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="compression">Summary length: <output id="comp-out">automatic</output></label>
+              <input id="compression" type="range" min="0" max="40" step="1" value="0">
+              <p class="hint">Automatic keeps about 40% of a short clause and about 12% of a long document.</p>
+            </div>
+          </fieldset>
+
+          <button id="btn-run" class="primary" type="button">Summarise</button>
+        </div>
+
+        <div class="pane" aria-labelledby="h-sum" aria-live="polite">
+          <div class="pane-head">
+            <h2 id="h-sum">Summary</h2>
+            <div class="tools">
+              <button id="btn-copy" class="ghost" type="button" disabled>Copy summary</button>
+              <button id="btn-download" class="ghost" type="button" disabled>Download .txt</button>
+            </div>
+          </div>
+
+          <div id="empty" class="empty">
+            <p class="empty-title">Nothing summarised yet</p>
+            <p>Paste a document or load the sample contract, then choose Summarise. Every number and name in the result is checked against your original text.</p>
+          </div>
+
+          <div id="loading" class="loading" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            <div>
+              <p class="empty-title" id="loading-title">Reading the document</p>
+              <p id="loading-sub" class="muted">The first run can take longer while the model warms up. Long documents take about a minute on a CPU.</p>
+            </div>
+          </div>
+
+          <div id="error" class="notice bad" hidden role="alert"></div>
+
+          <div id="result" hidden>
+            <div id="warning" class="notice warn" hidden>
+              <span id="warning-text"></span>
+              <button id="btn-whole" class="link" type="button" hidden>Summarise the whole document</button>
+            </div>
+
+            <div class="paper">
+              <article id="summary" class="doc summary" tabindex="0"></article>
+            </div>
+            <p class="legend">
+              <span class="fact ok">12,500</span> found in source, click to locate
+              <span class="fact bad">9,000</span> not in source
+              <span class="term bad">Name</span> name not in source
+            </p>
+
+            <dl class="stats">
+              <div><dt>Source</dt><dd id="st-src">-</dd></div>
+              <div><dt>Summary</dt><dd id="st-sum">-</dd></div>
+              <div><dt>Compression</dt><dd id="st-comp">-</dd></div>
+              <div><dt>Route</dt><dd id="st-route">-</dd></div>
+              <div><dt>Time</dt><dd id="st-time">-</dd></div>
+            </dl>
+
+            <section class="verify" aria-labelledby="h-verify">
+              <h3 id="h-verify">Checked against the source</h3>
+              <div class="meter">
+                <div class="meter-row"><span>Numbers, dates and amounts</span><b id="m-num-txt">-</b></div>
+                <div class="bar-track"><i id="m-num" class="ok"></i></div>
+              </div>
+              <div class="meter">
+                <div class="meter-row"><span>Names and defined terms</span><b id="m-term-txt">-</b></div>
+                <div class="bar-track"><i id="m-term" class="warn"></i></div>
+              </div>
+              <p class="hint" id="verify-note"></p>
+              <div id="removed" hidden>
+                <h4>Removed by the guard</h4>
+                <ul id="removed-list" class="plain"></ul>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= INSPECTOR ================= -->
+    <section id="panel-inspect" role="tabpanel" aria-labelledby="tab-inspect" hidden>
+      <div class="inspect-head">
+        <div>
+          <h2>Pipeline inspector</h2>
+          <p class="muted">Shows what happens to the document inside the model, stage by stage. It uses the text in the Summarise tab (first 1,024 tokens).</p>
+        </div>
+        <button id="btn-inspect" class="primary" type="button">Inspect pipeline</button>
+      </div>
+      <div id="inspect-error" class="notice bad" hidden role="alert"></div>
+      <div id="inspect-empty" class="empty"><p class="empty-title">No inspection yet</p><p>Load a document in the Summarise tab, then choose Inspect pipeline.</p></div>
+      <ol id="stages" class="stages" hidden></ol>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>Precis is an assistive tool. A qualified person must review any summary before it is relied on. Summaries come from a pretrained model (facebook/bart-large-cnn) and can omit or misstate terms.</p>
+  </footer>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
